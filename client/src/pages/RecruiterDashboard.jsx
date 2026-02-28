@@ -301,6 +301,17 @@ const RecruiterDashboard = () => {
                                                             <p style={{ fontWeight: '600', fontSize: '15px' }}>{app.candidate?.name}</p>
                                                             <p style={{ fontSize: '13px', color: '#717b9c' }}>{app.candidate?.email} {app.candidate?.phone && `• ${app.candidate.phone}`}</p>
                                                             {app.candidate?.city && <p style={{ fontSize: '12px', color: '#9aa1b3' }}>📍 {app.candidate.city}</p>}
+                                                            {app.candidate?.resume && (
+                                                                <a
+                                                                    href={`http://localhost:5000/uploads/${app.candidate.resume}`}
+                                                                    target="_blank"
+                                                                    rel="noopener noreferrer"
+                                                                    className="btn btn-secondary btn-sm"
+                                                                    style={{ marginTop: '8px', display: 'inline-block' }}
+                                                                >
+                                                                    📄 View CV
+                                                                </a>
+                                                            )}
                                                             {app.candidate?.skills?.length > 0 && (
                                                                 <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '6px' }}>
                                                                     {app.candidate.skills.map((s, i) => <span key={i} className="skill-tag">{s}</span>)}

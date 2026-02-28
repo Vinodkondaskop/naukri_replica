@@ -19,9 +19,9 @@ const AdminDashboard = () => {
                 api.get('/admin/users'),
                 api.get('/admin/jobs')
             ]);
-            setStats(statsRes.data);
-            setUsers(usersRes.data);
-            setJobs(jobsRes.data);
+            setStats(statsRes.data.data);
+            setUsers(usersRes.data.data);
+            setJobs(jobsRes.data.data);
         } catch (err) {
             console.error('Failed to load admin data');
         }
@@ -97,17 +97,17 @@ const AdminDashboard = () => {
                         </div>
 
                         {/* Application Status Breakdown */}
-                        {stats.applicationsByStatus && (
+                        {stats.applicationStats && (
                             <div className="card" style={{ marginTop: '24px' }}>
                                 <h3 style={{ fontSize: '16px', fontWeight: '700', marginBottom: '16px' }}>Application Status Breakdown</h3>
                                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-                                    {stats.applicationsByStatus.map(s => (
-                                        <div key={s._id} style={{ padding: '20px', background: '#f5f6f8', borderRadius: '8px', textAlign: 'center' }}>
-                                            <div style={{ fontSize: '24px', fontWeight: '800', color: s._id === 'applied' ? '#457eff' : s._id === 'shortlisted' ? '#45c081' : '#ff5a5f' }}>
-                                                {s.count}
+                                    {Object.entries(stats.applicationStats).map(([status, count]) => (
+                                        <div key={status} style={{ padding: '20px', background: '#f5f6f8', borderRadius: '8px', textAlign: 'center' }}>
+                                            <div style={{ fontSize: '24px', fontWeight: '800', color: status === 'applied' ? '#457eff' : status === 'shortlisted' ? '#45c081' : '#ff5a5f' }}>
+                                                {count}
                                             </div>
                                             <div style={{ fontSize: '13px', color: '#717b9c', textTransform: 'capitalize', marginTop: '4px' }}>
-                                                {s._id}
+                                                {status}
                                             </div>
                                         </div>
                                     ))}
