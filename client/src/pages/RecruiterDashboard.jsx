@@ -3,9 +3,11 @@ import { useAuth } from '../context/AuthContext';
 import api from '../utils/api';
 
 const RecruiterDashboard = () => {
-    const { user } = useAuth();
+    const { user, updateUser } = useAuth();
     const [activeTab, setActiveTab] = useState('post');
+    const [isEditingStore, setIsEditingStore] = useState(false);
     const [jobs, setJobs] = useState([]);
+    const [jobApplicantCounts, setJobApplicantCounts] = useState({});
     const [applicants, setApplicants] = useState([]);
     const [selectedJobId, setSelectedJobId] = useState(null);
     const [message, setMessage] = useState('');
@@ -36,8 +38,26 @@ const RecruiterDashboard = () => {
     const fetchJobs = async () => {
         try {
             const res = await api.get('/jobs/recruiter/mine');
-            setJobs(res.data.data || res.data);
-        } catch (err) { console.error('Failed to load jobs'); }
+            const jobsData = res.data.data || res.data;
+            setJobs(jobsData);
+
+            // Fetch applicant counts for each job
+            const counts = {};
+            await Promise.all(
+                jobsData.map(async (job) => {
+                    try {
+                        const appsRes = await api.get(`/applications/job/${job._id}`);
+                        const apps = appsRes.data.data || appsRes.data;
+                        counts[job._id] = Array.isArray(apps) ? apps.length : 0;
+                    } catch {
+                        counts[job._id] = 0;
+                    }
+                })
+            );
+            setJobApplicantCounts(counts);
+        } catch (err) {
+            console.error('Failed to load jobs');
+        }
     };
 
     const handlePostJob = async (e) => {
@@ -94,10 +114,18 @@ const RecruiterDashboard = () => {
 
     const handleStoreUpdate = async (e) => {
         e.preventDefault();
+        if (!isEditingStore) return;
         try {
-            await api.put('/auth/profile', storeProfile);
+            const res = await api.put('/auth/profile', storeProfile);
+            const updated = res.data.data || res.data;
             setMessage('Store profile updated!');
-        } catch (err) { setMessage('Failed to update store profile.'); }
+            if (updated) {
+                updateUser(updated);
+            }
+            setIsEditingStore(false);
+        } catch (err) {
+            setMessage('Failed to update store profile.');
+        }
     };
 
     const getScoreClass = (score) => { if (score >= 70) return 'high'; if (score >= 40) return 'medium'; return 'low'; };
@@ -279,7 +307,12 @@ const RecruiterDashboard = () => {
                                                     <td>{job.shift || '—'}</td>
                                                     <td>{job.numberOfOpenings || 1}</td>
                                                     <td style={{ display: 'flex', gap: '8px' }}>
-                                                        <button className="btn btn-primary btn-sm" onClick={() => viewApplicants(job._id)}>Applicants</button>
+                                                        <button
+                                                            className="btn btn-primary btn-sm"
+                                                            onClick={() => viewApplicants(job._id)}
+                                                        >
+                                                            Applicants{typeof jobApplicantCounts[job._id] === 'number' ? ` (${jobApplicantCounts[job._id]})` : ''}
+                                                        </button>
                                                         <button className="btn btn-danger btn-sm" onClick={() => handleDeleteJob(job._id)}>Delete</button>
                                                     </td>
                                                 </tr>
@@ -301,7 +334,7 @@ const RecruiterDashboard = () => {
                                                             <p style={{ fontWeight: '600', fontSize: '15px' }}>{app.candidate?.name}</p>
                                                             <p style={{ fontSize: '13px', color: '#717b9c' }}>{app.candidate?.email} {app.candidate?.phone && `• ${app.candidate.phone}`}</p>
                                                             {app.candidate?.city && <p style={{ fontSize: '12px', color: '#9aa1b3' }}>📍 {app.candidate.city}</p>}
-                                                            {app.candidate?.resume && (
+                                                            {app.candidate?.resume ? (
                                                                 <a
                                                                     href={`http://localhost:5000/uploads/${app.candidate.resume}`}
                                                                     target="_blank"
@@ -311,12 +344,25 @@ const RecruiterDashboard = () => {
                                                                 >
                                                                     📄 View CV
                                                                 </a>
+                                                            ) : (
+                                                                <p style={{ marginTop: '8px', fontSize: '12px', color: '#9aa1b3' }}>
+                                                                    no resume found
+                                                                </p>
                                                             )}
-                                                            {app.candidate?.skills?.length > 0 && (
-                                                                <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap', marginTop: '6px' }}>
-                                                                    {app.candidate.skills.map((s, i) => <span key={i} className="skill-tag">{s}</span>)}
-                                                                </div>
-                                                            )}
+                                                            <div style={{ marginTop: '6px' }}>
+                                                                {/* <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>
+                                                                    Skills match: <strong>{app.matchScore != null ? `${app.matchScore}%` : 'N/A'}</strong>
+                                                                </p> */}
+                                                                {app.candidate?.skills?.length > 0 ? (
+                                                                    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+                                                                        {app.candidate.skills.map((s, i) => (
+                                                                            <span key={i} className="skill-tag">{s}</span>
+                                                                        ))}
+                                                                    </div>
+                                                                ) : (
+                                                                    <p style={{ fontSize: '12px', color: '#9aa1b3', margin: 0 }}>Skills: NA</p>
+                                                                )}
+                                                            </div>
                                                         </div>
                                                         <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
                                                             <span className={`match-score ${getScoreClass(app.matchScore)}`}>{app.matchScore}%</span>
@@ -343,18 +389,101 @@ const RecruiterDashboard = () => {
                 {/* Store Profile Tab */}
                 {activeTab === 'store' && (
                     <div className="card">
-                        <h2 style={{ fontSize: '18px', fontWeight: '700', marginBottom: '24px' }}>🏪 Store Profile</h2>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+                            <h2 style={{ fontSize: '18px', fontWeight: '700', margin: 0 }}>🏪 Store Profile</h2>
+                            {!isEditingStore && (
+                                <button
+                                    type="button"
+                                    onClick={() => setIsEditingStore(true)}
+                                    style={{
+                                        border: 'none',
+                                        background: 'transparent',
+                                        color: '#275df5',
+                                        fontSize: '14px',
+                                        fontWeight: 600,
+                                        cursor: 'pointer',
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '4px'
+                                    }}
+                                >
+                                    ✏️ Edit
+                                </button>
+                            )}
+                        </div>
+
+                        {/* VIEW MODE */}
+                        {!isEditingStore && (
+                            <div>
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Store Name</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{storeProfile.storeName || '—'}</p>
+                                    </div>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Store Type</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{storeProfile.storeType || '—'}</p>
+                                    </div>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Location</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>
+                                            {storeProfile.storeCity || '—'}{storeProfile.storeCity || storeProfile.storePincode ? ', ' : ''}{storeProfile.storePincode || ''}
+                                        </p>
+                                    </div>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Active Jobs</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{jobs.length}</p>
+                                    </div>
+                                </div>
+
+                                <h3 style={{ fontSize: '16px', fontWeight: '600', margin: '16px 0 8px', color: '#275df5' }}>Store Address</h3>
+                                <div style={{ fontSize: '14px', color: '#4a536b', marginBottom: '16px' }}>
+                                    <p style={{ marginBottom: '4px' }}>{storeProfile.storeAddress || '—'}</p>
+                                </div>
+
+                                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px', marginBottom: '16px' }}>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Store Operating Hours</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{storeProfile.storeTimings || '—'}</p>
+                                    </div>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>Number of Staff</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{storeProfile.numberOfEmployees || '—'}</p>
+                                    </div>
+                                    <div>
+                                        <p style={{ fontSize: '12px', color: '#717b9c', marginBottom: '4px' }}>GST Number</p>
+                                        <p style={{ fontSize: '14px', color: '#121224', fontWeight: 500 }}>{storeProfile.gstNumber || '—'}</p>
+                                    </div>
+                                </div>
+
+                                <h3 style={{ fontSize: '16px', fontWeight: '600', margin: '16px 0 8px', color: '#275df5' }}>About Store</h3>
+                                <p style={{ fontSize: '14px', color: '#4a536b', whiteSpace: 'pre-wrap' }}>
+                                    {storeProfile.companyDescription || 'Add a short description to tell candidates about your store.'}
+                                </p>
+                            </div>
+                        )}
+
+                        {/* EDIT MODE */}
+                        {isEditingStore && (
                         <form onSubmit={handleStoreUpdate}>
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                 <div className="form-group">
                                     <label>Store / Shop Name</label>
-                                    <input type="text" className="form-control" placeholder="e.g. Sharma General Store"
-                                        value={storeProfile.storeName} onChange={(e) => setStoreProfile({ ...storeProfile, storeName: e.target.value })} />
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="e.g. Sharma General Store"
+                                        value={storeProfile.storeName}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, storeName: e.target.value })}
+                                    />
                                 </div>
                                 <div className="form-group">
                                     <label>Store Type</label>
-                                    <select className="form-control" value={storeProfile.storeType}
-                                        onChange={(e) => setStoreProfile({ ...storeProfile, storeType: e.target.value })}>
+                                    <select
+                                        className="form-control"
+                                        value={storeProfile.storeType}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, storeType: e.target.value })}
+                                    >
                                         <option value="">Select</option>
                                         <option value="Grocery">🛒 Grocery</option>
                                         <option value="Clothing">👗 Clothing</option>
@@ -372,49 +501,108 @@ const RecruiterDashboard = () => {
 
                             <div className="form-group">
                                 <label>Store Address</label>
-                                <input type="text" className="form-control" placeholder="Full address of your store/shop"
-                                    value={storeProfile.storeAddress} onChange={(e) => setStoreProfile({ ...storeProfile, storeAddress: e.target.value })} />
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Full address of your store/shop"
+                                    value={storeProfile.storeAddress}
+                                    onChange={(e) => setStoreProfile({ ...storeProfile, storeAddress: e.target.value })}
+                                />
                             </div>
 
                             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '16px' }}>
                                 <div className="form-group">
                                     <label>City</label>
-                                    <input type="text" className="form-control" placeholder="City"
-                                        value={storeProfile.storeCity} onChange={(e) => setStoreProfile({ ...storeProfile, storeCity: e.target.value })} />
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="City"
+                                        value={storeProfile.storeCity}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, storeCity: e.target.value })}
+                                    />
                                 </div>
                                 <div className="form-group">
                                     <label>PIN Code</label>
-                                    <input type="text" className="form-control" placeholder="6-digit PIN"
-                                        value={storeProfile.storePincode} onChange={(e) => setStoreProfile({ ...storeProfile, storePincode: e.target.value })} />
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="6-digit PIN"
+                                        value={storeProfile.storePincode}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, storePincode: e.target.value })}
+                                    />
                                 </div>
                                 <div className="form-group">
                                     <label>GST Number (optional)</label>
-                                    <input type="text" className="form-control" placeholder="GST number if available"
-                                        value={storeProfile.gstNumber} onChange={(e) => setStoreProfile({ ...storeProfile, gstNumber: e.target.value })} />
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="GST number if available"
+                                        value={storeProfile.gstNumber}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, gstNumber: e.target.value })}
+                                    />
                                 </div>
                                 <div className="form-group">
                                     <label>Number of Current Staff</label>
-                                    <input type="text" className="form-control" placeholder="e.g. 5"
-                                        value={storeProfile.numberOfEmployees} onChange={(e) => setStoreProfile({ ...storeProfile, numberOfEmployees: e.target.value })} />
+                                    <input
+                                        type="text"
+                                        className="form-control"
+                                        placeholder="e.g. 5"
+                                        value={storeProfile.numberOfEmployees}
+                                        onChange={(e) => setStoreProfile({ ...storeProfile, numberOfEmployees: e.target.value })}
+                                    />
                                 </div>
                             </div>
 
                             <div className="form-group">
                                 <label>Store Operating Hours</label>
-                                <input type="text" className="form-control" placeholder="e.g. 9:00 AM - 9:00 PM"
-                                    value={storeProfile.storeTimings} onChange={(e) => setStoreProfile({ ...storeProfile, storeTimings: e.target.value })} />
+                                <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="e.g. 9:00 AM - 9:00 PM"
+                                    value={storeProfile.storeTimings}
+                                    onChange={(e) => setStoreProfile({ ...storeProfile, storeTimings: e.target.value })}
+                                />
                             </div>
 
                             <div className="form-group">
                                 <label>About Your Store</label>
-                                <textarea className="form-control" placeholder="Briefly describe your store, what you sell, how long you've been in business..."
+                                <textarea
+                                    className="form-control"
+                                    placeholder="Briefly describe your store, what you sell, how long you've been in business..."
                                     value={storeProfile.companyDescription}
                                     onChange={(e) => setStoreProfile({ ...storeProfile, companyDescription: e.target.value })}
-                                    style={{ minHeight: '100px' }} />
+                                    style={{ minHeight: '100px' }}
+                                />
                             </div>
 
-                            <button type="submit" className="btn btn-primary">Save Store Profile</button>
+                            <div style={{ marginTop: '8px', display: 'flex', gap: '8px' }}>
+                                <button
+                                    type="button"
+                                    className="btn btn-secondary"
+                                    onClick={() => {
+                                        setStoreProfile({
+                                            storeName: user?.storeName || '',
+                                            storeType: user?.storeType || '',
+                                            storeAddress: user?.storeAddress || '',
+                                            storeCity: user?.storeCity || '',
+                                            storePincode: user?.storePincode || '',
+                                            gstNumber: user?.gstNumber || '',
+                                            numberOfEmployees: user?.numberOfEmployees || '',
+                                            storeTimings: user?.storeTimings || '',
+                                            company: user?.company || '',
+                                            companyDescription: user?.companyDescription || ''
+                                        });
+                                        setIsEditingStore(false);
+                                    }}
+                                >
+                                    Cancel
+                                </button>
+                                <button type="submit" className="btn btn-primary">
+                                    Save
+                                </button>
+                            </div>
                         </form>
+                        )}
                     </div>
                 )}
             </div>

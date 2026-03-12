@@ -28,8 +28,21 @@ const JobDetailPage = () => {
         fetchJob();
     }, [id]);
 
+    // Calculate skill match (same logic as backend) for preview
+    const calculateMatchScore = (candidateSkills, jobSkills) => {
+        if (!jobSkills || jobSkills.length === 0) return 0;
+        if (!candidateSkills || candidateSkills.length === 0) return 0;
+
+        const candidateSet = candidateSkills.map(s => s.toLowerCase().trim());
+        const matchedSkills = jobSkills.filter(skill =>
+            candidateSet.includes(skill.toLowerCase().trim())
+        );
+
+        return Math.round((matchedSkills.length / jobSkills.length) * 100);
+    };
+
     useEffect(() => {
-        const checkApplication = async () => {
+        const checkApplicationAndPreviewScore = async () => {
             if (user && user.role === 'candidate') {
                 try {
                     const res = await api.get('/applications/mine');
@@ -38,12 +51,22 @@ const JobDetailPage = () => {
                     if (existing) {
                         setApplied(true);
                         setMatchScore(existing.matchScore);
+                    } else if (job) {
+                        const score = calculateMatchScore(user.skills || [], job.skills || []);
+                        setMatchScore(score);
                     }
-                } catch (err) { }
+                } catch (err) {
+                    if (job) {
+                        const score = calculateMatchScore(user.skills || [], job.skills || []);
+                        setMatchScore(score);
+                    }
+                }
+            } else {
+                setMatchScore(null);
             }
         };
-        checkApplication();
-    }, [user, id]);
+        checkApplicationAndPreviewScore();
+    }, [user, id, job]);
 
     const handleApply = async () => {
         if (!user) { navigate('/login'); return; }
@@ -162,11 +185,14 @@ const JobDetailPage = () => {
                                 </div>
                             )}
 
-                            {matchScore !== null && (
+                            {user?.role === 'candidate' && (
                                 <div style={{ marginBottom: '16px' }}>
                                     <p style={{ fontSize: '13px', color: '#717b9c', marginBottom: '8px' }}>Profile Match</p>
-                                    <span className={`match-score ${getScoreClass(matchScore)}`} style={{ fontSize: '20px', padding: '8px 20px' }}>
-                                        {matchScore}%
+                                    <span
+                                        className={`match-score ${getScoreClass(matchScore || 0)}`}
+                                        style={{ fontSize: '20px', padding: '8px 20px' }}
+                                    >
+                                        {matchScore !== null ? `${matchScore}%` : 'N/A'}
                                     </span>
                                 </div>
                             )}
