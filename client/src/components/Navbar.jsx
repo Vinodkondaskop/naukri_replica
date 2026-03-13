@@ -16,6 +16,7 @@ const Navbar = () => {
                 </Link>
 
                 <div className="navbar-links">
+                    <Link to="/" className={isActive('/')}>Home</Link>
                     <Link to="/jobs" className={isActive('/jobs')}>Jobs</Link>
 
                     {!user ? (

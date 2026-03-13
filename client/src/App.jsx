@@ -53,7 +53,7 @@ function App() {
 
             <footer className="footer">
                 <div className="container">
-                    <p>© 2024 JobPortal. Built with ❤️ for connecting talent with opportunity.</p>
+                    <p>© 2026 | All rights reserved by localhire</p>
                 </div>
             </footer>
         </>

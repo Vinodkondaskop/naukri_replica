@@ -71,7 +71,7 @@ const HomePage = () => {
                 </section>
 
                 {/* Stats */}
-                <section className="stats-grid" style={{ marginTop: '20px' }}>
+                {/* <section className="stats-grid" style={{ marginTop: '20px' }}>
                     <div className="stat-card">
                         <div className="stat-icon">🏪</div>
                         <div className="stat-number">{stats.jobs}+</div>
@@ -92,7 +92,7 @@ const HomePage = () => {
                         <div className="stat-number">95%</div>
                         <div className="stat-label">Hiring Success Rate</div>
                     </div>
-                </section>
+                </section> */}
 
                 {/* Featured Jobs */}
                 {featuredJobs.length > 0 && (
